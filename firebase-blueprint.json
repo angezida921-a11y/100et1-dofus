@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public-safe player profile and multiplayer statistics for Les 101 Cases du Dofus.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Player display name." },
+        "preferredToken": { "type": "string", "description": "Selected Dofus class token name." },
+        "gamesPlayed": { "type": "integer", "description": "Total online games played." },
+        "gamesWon": { "type": "integer", "description": "Total online games won." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when updated." }
+      },
+      "required": ["userId", "displayName", "preferredToken", "gamesPlayed", "gamesWon", "createdAt", "updatedAt"]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Real-time multiplayer lobby and synchronized 101-case board state for 2 to 12 players.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "description": "6-character uppercase room code matching the document ID." },
+        "hostUid": { "type": "string", "description": "Firebase Auth UID of the room creator." },
+        "hostName": { "type": "string", "description": "Display name of the host." },
+        "status": { "type": "string", "enum": ["waiting", "playing", "finished"], "description": "Current room lifecycle state." },
+        "visibility": { "type": "string", "enum": ["public", "private"], "description": "Whether the room appears in public matchmaking list." },
+        "maxPlayers": { "type": "integer", "description": "Maximum players allowed (2..12)." },
+        "startingPioux": { "type": "integer", "description": "Initial Pioux per player." },
+        "fillWithBots": { "type": "boolean", "description": "Whether empty slots are filled with AI bots when game starts." },
+        "memberUids": { "type": "array", "description": "List of joined human Firebase Auth UIDs (1..12)." },
+        "players": { "type": "array", "description": "Ordered list of player seat states (1..12)." },
+        "tileStates": { "type": "object", "description": "Map of owned tile ID strings to ownership/houses/mortgage state." },
+        "traps": { "type": "array", "description": "List of active traps placed on the 101-case board." },
+        "alliances": { "type": "array", "description": "List of canonical pair strings (e.g. '0_3') representing active alliances." },
+        "bankPioux": { "type": "integer", "description": "Remaining Pioux in the Bank (0..100000000)." },
+        "currentPlayerIndex": { "type": "integer", "description": "Index (0..11) of the active player." },
+        "activeTurnUid": { "type": "string", "description": "UID of the player expected to act next (hostUid for AI turns)." },
+        "turnPhase": { "type": "string", "description": "Current TurnPhase enum name." },
+        "dice1": { "type": "integer", "description": "First die value (1..6)." },
+        "dice2": { "type": "integer", "description": "Second die value (1..6)." },
+        "consecutiveDoubles": { "type": "integer", "description": "Consecutive doubles count (0..3)." },
+        "rolledDoublesThisTurn": { "type": "boolean", "description": "Whether current player earned an extra roll." },
+        "activeCardId": { "type": "integer", "description": "Currently shown card ID (0 if none, 1..150 otherwise)." },
+        "pendingPurchaseTileId": { "type": "integer", "description": "Tile ID offered for purchase (-1 if none)." },
+        "auctionData": { "type": "object", "description": "Optional active auction state map." },
+        "tradeData": { "type": "object", "description": "Optional pending trade offer map." },
+        "allianceData": { "type": "object", "description": "Optional pending alliance offer map." },
+        "cardDeckOrder": { "type": "array", "description": "Shuffled list of 150 card IDs." },
+        "deckCursor": { "type": "integer", "description": "Current draw index in cardDeckOrder." },
+        "logs": { "type": "array", "description": "Recent game log entries (max 25)." },
+        "bannerMessage": { "type": "string", "description": "Current status banner text." },
+        "winnerName": { "type": "string", "description": "Optional winning player name." },
+        "winnerId": { "type": "integer", "description": "Winning player seat ID (-1 if none)." },
+        "stateVersion": { "type": "integer", "description": "Monotonic version number incremented on each game action." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated." }
+      },
+      "required": [
+        "roomCode", "hostUid", "hostName", "status", "visibility", "maxPlayers",
+        "startingPioux", "fillWithBots", "memberUids", "players", "tileStates",
+        "traps", "alliances", "bankPioux", "currentPlayerIndex", "activeTurnUid",
+        "turnPhase", "dice1", "dice2", "consecutiveDoubles", "rolledDoublesThisTurn",
+        "activeCardId", "pendingPurchaseTileId", "cardDeckOrder", "deckCursor",
+        "logs", "bannerMessage", "winnerId", "stateVersion", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and game counters owned by userId."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Multiplayer game lobbies and synchronized 101-case board game state."
+    }
+  }
+}

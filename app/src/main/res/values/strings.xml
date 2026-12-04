@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">101 Cases Dofus</string>
+    <string name="subtitle_empire">101 Cases • 150 Cartes • 100M Pioux</string>
+    <string name="action_start_game">Lancer l\'aventure</string>
+    <string name="action_roll_dice">Lancer les dés</string>
+    <string name="action_end_turn">Fin du tour</string>
+    <string name="action_buy">Acheter</string>
+    <string name="action_auction">Enchères</string>
+    <string name="action_trade">Échanger</string>
+    <string name="action_properties">Domaines</string>
+    <string name="action_help">Règles</string>
+</resources>

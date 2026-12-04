@@ -1,0 +1,6 @@
+{
+  "name": "101 Cases Dofus",
+  "description": "Jeu de plateau de 101 cases inspiré de l'univers Dofus pour 2 à 12 joueurs, avec 150 cartes et gages, pièges, alliances, prison et une banque de 100 000 000 de Pioux.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

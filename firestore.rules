@@ -1,0 +1,214 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.preferredToken is string && data.preferredToken.size() >= 1 && data.preferredToken.size() <= 20 &&
+             data.gamesPlayed is int && data.gamesPlayed >= 0 &&
+             data.gamesWon is int && data.gamesWon >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRoom(data) {
+      return data.roomCode is string && data.roomCode.size() == 6 && data.roomCode.matches('^[A-Z0-9]{6}$') &&
+             data.hostUid is string && data.hostUid.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40 &&
+             data.status in ['waiting', 'playing', 'finished'] &&
+             data.visibility in ['public', 'private'] &&
+             data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 12 &&
+             data.startingPioux is int && data.startingPioux >= 500000 && data.startingPioux <= 5000000 &&
+             data.fillWithBots is bool &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 12 &&
+             data.memberUids[0] is string &&
+             data.players is list && data.players.size() >= 1 && data.players.size() <= 12 &&
+             data.players[0] is map &&
+             data.tileStates is map && data.tileStates.size() <= 101 &&
+             data.traps is list && data.traps.size() <= 101 &&
+             data.alliances is list && data.alliances.size() <= 66 &&
+             data.bankPioux is int && data.bankPioux >= 0 && data.bankPioux <= 100000000 &&
+             data.currentPlayerIndex is int && data.currentPlayerIndex >= 0 && data.currentPlayerIndex < 12 &&
+             data.activeTurnUid is string && data.activeTurnUid.size() <= 128 &&
+             data.turnPhase is string && data.turnPhase.size() <= 40 &&
+             data.dice1 is int && data.dice1 >= 1 && data.dice1 <= 6 &&
+             data.dice2 is int && data.dice2 >= 1 && data.dice2 <= 6 &&
+             data.consecutiveDoubles is int && data.consecutiveDoubles >= 0 && data.consecutiveDoubles <= 5 &&
+             data.rolledDoublesThisTurn is bool &&
+             data.activeCardId is int && data.activeCardId >= 0 && data.activeCardId <= 150 &&
+             data.pendingPurchaseTileId is int && data.pendingPurchaseTileId >= -1 && data.pendingPurchaseTileId <= 100 &&
+             data.cardDeckOrder is list && data.cardDeckOrder.size() <= 150 &&
+             data.deckCursor is int && data.deckCursor >= 0 && data.deckCursor <= 150 &&
+             data.logs is list && data.logs.size() <= 30 &&
+             data.bannerMessage is string && data.bannerMessage.size() <= 240 &&
+             data.winnerId is int && data.winnerId >= -1 && data.winnerId < 12 &&
+             data.stateVersion is int && data.stateVersion >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             (!('auctionData' in data) || data.auctionData is map) &&
+             (!('tradeData' in data) || data.tradeData is map) &&
+             (!('allianceData' in data) || data.allianceData is map) &&
+             (!('winnerName' in data) || (data.winnerName is string && data.winnerName.size() <= 60));
+    }
+
+    function canJoinWaitingRoom(data, oldData, uid) {
+      return oldData.status == 'waiting' &&
+             data.status == 'waiting' &&
+             !(uid in oldData.memberUids) &&
+             oldData.memberUids.size() < oldData.maxPlayers &&
+             data.memberUids.size() == oldData.memberUids.size() + 1 &&
+             uid in data.memberUids &&
+             data.memberUids.hasAll(oldData.memberUids) &&
+             data.diff(oldData).affectedKeys().hasOnly(['memberUids', 'players', 'bannerMessage', 'updatedAt']);
+    }
+
+    function canMemberUpdateWaitingRoom(data, oldData, uid) {
+      return oldData.status == 'waiting' &&
+             data.status == 'waiting' &&
+             uid in oldData.memberUids &&
+             uid != oldData.hostUid &&
+             (
+               data.memberUids == oldData.memberUids ||
+               (
+                 !(uid in data.memberUids) &&
+                 oldData.memberUids.hasAll(data.memberUids) &&
+                 data.memberUids.size() == oldData.memberUids.size() - 1 &&
+                 oldData.hostUid in data.memberUids
+               )
+             ) &&
+             data.diff(oldData).affectedKeys().hasOnly(['memberUids', 'players', 'bannerMessage', 'updatedAt']);
+    }
+
+    function canHostManageWaitingRoom(data, oldData, uid) {
+      return oldData.status == 'waiting' &&
+             data.status in ['waiting', 'playing'] &&
+             uid == oldData.hostUid &&
+             data.diff(oldData).affectedKeys().hasOnly([
+               'visibility', 'maxPlayers', 'startingPioux', 'fillWithBots',
+               'status', 'players', 'bankPioux', 'currentPlayerIndex', 'activeTurnUid',
+               'turnPhase', 'tileStates', 'traps', 'alliances', 'cardDeckOrder',
+               'deckCursor', 'logs', 'bannerMessage', 'stateVersion', 'updatedAt'
+             ]);
+    }
+
+    function canPlayTurn(data, oldData, uid) {
+      return oldData.status == 'playing' &&
+             data.status in ['playing', 'finished'] &&
+             uid in oldData.memberUids &&
+             data.memberUids == oldData.memberUids &&
+             data.stateVersion == oldData.stateVersion + 1 &&
+             data.diff(oldData).affectedKeys().hasOnly([
+               'status', 'players', 'tileStates', 'traps', 'alliances',
+               'bankPioux', 'currentPlayerIndex', 'activeTurnUid', 'turnPhase',
+               'dice1', 'dice2', 'consecutiveDoubles', 'rolledDoublesThisTurn',
+               'activeCardId', 'pendingPurchaseTileId', 'auctionData', 'tradeData',
+               'allianceData', 'deckCursor', 'logs', 'bannerMessage',
+               'winnerName', 'winnerId', 'stateVersion', 'updatedAt'
+             ]);
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       request.resource.data.userId == request.auth.uid &&
+                       request.resource.data.keys().hasAll([
+                         'userId', 'displayName', 'preferredToken',
+                         'gamesPlayed', 'gamesWon', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.keys().hasOnly([
+                         'userId', 'displayName', 'preferredToken',
+                         'gamesPlayed', 'gamesWon', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(request.resource.data);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(request.resource.data) &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                         'displayName', 'preferredToken', 'gamesPlayed', 'gamesWon', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() &&
+                    isValidId(roomId) &&
+                    (
+                      request.auth.uid in resource.data.memberUids ||
+                      resource.data.status == 'waiting'
+                    );
+
+      allow list: if isSignedIn() &&
+                     (
+                       request.auth.uid in resource.data.memberUids ||
+                       (resource.data.status == 'waiting' && resource.data.visibility == 'public')
+                     );
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       request.resource.data.roomCode == roomId &&
+                       request.resource.data.hostUid == request.auth.uid &&
+                       request.resource.data.activeTurnUid == request.auth.uid &&
+                       request.resource.data.status == 'waiting' &&
+                       request.resource.data.stateVersion == 0 &&
+                       request.resource.data.memberUids.size() == 1 &&
+                       request.resource.data.memberUids[0] == request.auth.uid &&
+                       request.resource.data.keys().hasAll([
+                         'roomCode', 'hostUid', 'hostName', 'status', 'visibility', 'maxPlayers',
+                         'startingPioux', 'fillWithBots', 'memberUids', 'players', 'tileStates',
+                         'traps', 'alliances', 'bankPioux', 'currentPlayerIndex', 'activeTurnUid',
+                         'turnPhase', 'dice1', 'dice2', 'consecutiveDoubles', 'rolledDoublesThisTurn',
+                         'activeCardId', 'pendingPurchaseTileId', 'cardDeckOrder', 'deckCursor',
+                         'logs', 'bannerMessage', 'winnerId', 'stateVersion', 'createdAt', 'updatedAt'
+                       ]) &&
+                       request.resource.data.keys().hasOnly([
+                         'roomCode', 'hostUid', 'hostName', 'status', 'visibility', 'maxPlayers',
+                         'startingPioux', 'fillWithBots', 'memberUids', 'players', 'tileStates',
+                         'traps', 'alliances', 'bankPioux', 'currentPlayerIndex', 'activeTurnUid',
+                         'turnPhase', 'dice1', 'dice2', 'consecutiveDoubles', 'rolledDoublesThisTurn',
+                         'activeCardId', 'pendingPurchaseTileId', 'auctionData', 'tradeData',
+                         'allianceData', 'cardDeckOrder', 'deckCursor', 'logs', 'bannerMessage',
+                         'winnerName', 'winnerId', 'stateVersion', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidRoom(request.resource.data);
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       resource.data.status != 'finished' &&
+                       isValidRoom(request.resource.data) &&
+                       request.resource.data.roomCode == resource.data.roomCode &&
+                       request.resource.data.hostUid == resource.data.hostUid &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       (
+                         canJoinWaitingRoom(request.resource.data, resource.data, request.auth.uid) ||
+                         canMemberUpdateWaitingRoom(request.resource.data, resource.data, request.auth.uid) ||
+                         canHostManageWaitingRoom(request.resource.data, resource.data, request.auth.uid) ||
+                         canPlayTurn(request.resource.data, resource.data, request.auth.uid)
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(roomId) &&
+                       resource.data.hostUid == request.auth.uid &&
+                       resource.data.status in ['waiting', 'finished'];
+    }
+  }
+}
